@@ -363,7 +363,7 @@ def build_situation(case_text: str) -> str:
         "The four sections must build causally: each section should feel like a consequence of the "
         "previous one. A student finishing this brief should feel the weight of the decision, not "
         "just understand the facts. Target 300-350 words. Ground exclusively in the case text.\n\n"
-        f"CASE TEXT:\n{case_text[:6000]}"
+        f"CASE TEXT:\n{case_text[:4000]}"
     )
     return llm(system, user, max_tokens=1000)
 
@@ -390,7 +390,7 @@ def build_stakeholders(case_text: str) -> str:
         "Identify 4-6 figures from the case applying the 80/20 principle. "
         "The 'Why It Matters' column must explain the decision or strategic relevance — "
         "not just restate the figure. Every row must be complete.\n\n"
-        f"CASE TEXT:\n{case_text[:6000]}"
+        f"CASE TEXT:\n{case_text[:4000]}"
     )
     return llm(system, user, max_tokens=800)
 
@@ -438,7 +438,7 @@ def build_crux(case_text: str) -> tuple[str, str]:
         "List 3 specific questions any recommendation must answer to be credible. These should be "
         "the hardest questions a professor would ask. Frame each as a direct question.\n\n"
         "Target 300-400 words. Ground exclusively in the case text.\n\n"
-        f"CASE TEXT:\n{case_text[:6000]}"
+        f"CASE TEXT:\n{case_text[:4000]}"
     )
     brief_text = llm(system, user, max_tokens=900)
 
@@ -1589,7 +1589,7 @@ Work through four sequential modules — Situation, Stakeholders & Metrics, The 
         )
 
         def handle_m1_build(sess):
-            """Generate Situation Brief and questions; reveal question slots."""
+            """Generate Situation Brief and questions in parallel; reveal question slots."""
             case_text = sess.get("case_text", "")
             if not case_text:
                 yield [sess] + [gr.update()] * 8 + [""]
@@ -1598,8 +1598,13 @@ Work through four sequential modules — Situation, Stakeholders & Metrics, The 
             # Show loading immediately
             yield [sess] + [gr.update()] * 8 + ["⏳ Reading case and generating situation brief... (15–20 seconds)"]
 
-            brief = build_situation(case_text)
-            questions = generate_questions(1, brief, case_text)
+            # Run brief generation and question generation in parallel
+            with futures.ThreadPoolExecutor(max_workers=2) as ex:
+                brief_future = ex.submit(build_situation, case_text)
+                # Generate questions from case text directly (brief not needed yet)
+                questions_future = ex.submit(generate_questions, 1, case_text[:3000], case_text)
+                brief = brief_future.result()
+                questions = questions_future.result()
 
             new_sess = dict(sess)
             new_sess["m1_build"] = brief
@@ -1731,7 +1736,7 @@ Work through four sequential modules — Situation, Stakeholders & Metrics, The 
         )
 
         def handle_m2_build(sess):
-            """Generate Stakeholder Map + Key Numbers and questions; reveal question slots."""
+            """Generate Stakeholder Map + Key Numbers and questions in parallel; reveal question slots."""
             case_text = sess.get("case_text", "")
             if not case_text:
                 yield [sess] + [gr.update()] * 8 + [""]
@@ -1740,8 +1745,12 @@ Work through four sequential modules — Situation, Stakeholders & Metrics, The 
             # Show loading immediately
             yield [sess] + [gr.update()] * 8 + ["⏳ Extracting stakeholders and metrics... (15–20 seconds)"]
 
-            build_content = build_stakeholders(case_text)
-            questions = generate_questions(2, build_content, case_text)
+            # Run build and question generation in parallel
+            with futures.ThreadPoolExecutor(max_workers=2) as ex:
+                build_future = ex.submit(build_stakeholders, case_text)
+                questions_future = ex.submit(generate_questions, 2, case_text[:3000], case_text)
+                build_content = build_future.result()
+                questions = questions_future.result()
 
             new_sess = dict(sess)
             new_sess["m2_build"] = build_content

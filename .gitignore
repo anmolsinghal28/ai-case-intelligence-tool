@@ -1,7 +1,7 @@
 venv/
 __pycache__/
 *.pyc
-*.pyo
 .env
+.hypothesis/
+.gradio/
 *.tmp
-temp_reports/
